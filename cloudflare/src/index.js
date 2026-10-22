@@ -67,12 +67,53 @@ function readingHeaders(type) {
   };
 }
 
-function authorized(request, env) {
-  if (!env.VIEW_TOKEN) return false;
+function validBearer(request, token) {
+  if (!token) return false;
   const encoder = new TextEncoder();
   const actual = encoder.encode(request.headers.get("Authorization") ?? "");
-  const expected = encoder.encode(`Bearer ${env.VIEW_TOKEN}`);
+  const expected = encoder.encode(`Bearer ${token}`);
   return actual.length === expected.length && crypto.subtle.timingSafeEqual(actual, expected);
+}
+
+function authorized(request, env) {
+  return validBearer(request, env.VIEW_TOKEN);
+}
+
+async function uploadReport(request, env, url) {
+  const json = (body, status = 200) => Response.json(body, { status, headers: readingHeaders("application/json; charset=utf-8") });
+  if (!env.UPLOAD_TOKEN || env.UPLOAD_TOKEN === env.VIEW_TOKEN) return json({ error: "upload_not_configured" }, 503);
+  if (!validBearer(request, env.UPLOAD_TOKEN)) return json({ error: "unauthorized" }, 401);
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return json({ error: "application_json_required" }, 415);
+  const limit = 256 * 1024;
+  const reader = request.body?.getReader();
+  if (!reader) return json({ error: "empty_body" }, 400);
+  let length = 0;
+  const chunks = [];
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > limit) { await reader.cancel(); return json({ error: "body_too_large", max_bytes: limit }, 413); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let body;
+  try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  catch { return json({ error: "invalid_json" }, 400); }
+  if (!body || Array.isArray(body) || typeof body !== "object" || Object.keys(body).some(key => !["date", "markdown"].includes(key))) return json({ error: "allowed_fields_date_markdown" }, 400);
+  const date = body.date ?? shanghaiDate();
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return json({ error: "invalid_date" }, 400);
+  if (typeof body.markdown !== "string" || !body.markdown.trim()) return json({ error: "markdown_required" }, 400);
+  // Never archive accidentally pasted credentials as report content.
+  if ([env.UPLOAD_TOKEN, env.VIEW_TOKEN].filter(Boolean).some(token => body.markdown.includes(token))) return json({ error: "report_contains_credential" }, 400);
+  if (url.searchParams.get("dry_run") === "1") return json({ ok: true, saved: false, source: "grok", date });
+  try {
+    const batch = await archiveReport(env.STATE, date, "grok", body.markdown);
+    return json({ ok: true, saved: true, source: "grok", date, batch, report_id: `${date}-grok-${batch}`, report_url: `/api/report?date=${date}&kind=grok&batch=${batch}` }, 201);
+  } catch { return json({ error: "archive_failed" }, 503); }
 }
 
 function toBase64(buf) {
@@ -131,6 +172,7 @@ export default {
     if (url.pathname === "/") return new Response(page, { headers: readingHeaders("text/html; charset=utf-8") });
     if (url.pathname === "/reader.css") return new Response(styles, { headers: readingHeaders("text/css; charset=utf-8") });
     if (url.pathname === "/reader.js") return new Response(client, { headers: readingHeaders("application/javascript; charset=utf-8") });
+    if (url.pathname === "/api/upload") return uploadReport(request, env, url);
 
     if (url.pathname === "/api/reports") {
       if (!authorized(request, env)) return new Response("unauthorized", { status: 401 });
@@ -142,7 +184,7 @@ export default {
         cursor = listed.truncated ? listed.cursor : undefined;
       } while (cursor);
       const reports = objects.flatMap((obj) => {
-        const match = /^reports\/(\d{4}-\d{2}-\d{2})\/(daily|sources)(?:-([1-9]\d*))?\.md$/.exec(obj.key);
+        const match = /^reports\/(\d{4}-\d{2}-\d{2})\/(daily|sources|grok)(?:-([1-9]\d*))?\.md$/.exec(obj.key);
         return match ? [{ date: match[1], kind: match[2], batch: Number(match[3] || 0), updatedAt: obj.uploaded.toISOString(), size: obj.size }] : [];
       }).filter((report, _, all) => report.batch > 0 || !all.some(other => other.date === report.date && other.kind === report.kind && other.batch > 0))
         .sort((a, b) => b.date.localeCompare(a.date) || b.batch - a.batch || a.kind.localeCompare(b.kind));
@@ -154,7 +196,7 @@ export default {
       const date = url.searchParams.get("date") ?? "";
       const kind = url.searchParams.get("kind") ?? "daily";
       const batch = url.searchParams.get("batch");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !["daily", "sources"].includes(kind) || (batch !== null && !/^[1-9]\d{0,8}$/.test(batch))) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !["daily", "sources", "grok"].includes(kind) || (batch !== null && !/^[1-9]\d{0,8}$/.test(batch))) {
         return new Response("invalid date or kind", { status: 400 });
       }
       const obj = await env.STATE.get(`${ARCHIVE_PREFIX}${date}/${kind}${batch ? `-${batch}` : ""}.md`);
