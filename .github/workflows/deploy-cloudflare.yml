@@ -56,9 +56,18 @@ jobs:
         working-directory: cloudflare
         run: npx wrangler r2 bucket create new-term-radar-state || echo "bucket already exists or could not be created; deploy will tell"
 
-      - name: Test upload authorization and immutable archives
+      - name: Test report and tracking APIs
         working-directory: cloudflare
-        run: node --test tests/upload.test.mjs
+        run: node --test tests/*.test.mjs
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test container runtime configuration and radar behavior
+        run: |
+          python -m pip install -r requirements.txt pytest
+          python -m pytest -q cloudflare/tests/test_runtime.py tests/test_radar.py
 
       - name: Set the secrets that are provided
         working-directory: cloudflare
@@ -117,6 +126,10 @@ jobs:
           status, page = get("/")
           assert status == 200 and "报告归档".encode() in page, "Reader page failed"
           assert get("/api/reports")[0] == 401, "Archive must require authentication"
+          assert get("/api/tracking")[0] == 401, "Tracking settings must be private"
+          status, source_body = get("/api/tracking", True)
+          assert status == 200 and "sitemaps" in json.loads(source_body)["sources"], "Tracking settings read failed"
+          print("Tracking control panel authenticated read verified")
           upload_token = os.environ.get("UPLOAD_TOKEN", "")
           if upload_token:
               assert upload_token != token, "Upload and view tokens must differ"
@@ -134,6 +147,7 @@ jobs:
               assert dry["saved"] is False, "Dry run must not save reports"
               probe("/api/upload?dry_run=1", token, 401)
               probe("/api/reports", upload_token, 401)
+              probe("/api/tracking", upload_token, 401)
               print("Upload token verified; read isolation passed; dry run saved no report")
           status, body = get("/api/reports", True)
           assert status == 200, "Authenticated archive failed"

@@ -2,8 +2,11 @@
 // Python container, hands it the state from R2, and stores the new state and report back.
 import { Container, getContainer } from "@cloudflare/containers";
 import page from "./reader.html";
+import baseConfig from "../../config.json";
+import { sourceConfig, trackingApi } from "./tracking.js";
 import styles from "./reader.css";
 import client from "./reader-client.txt";
+import trackingClient from "./tracking-client.txt";
 
 // Secrets come from `wrangler secret put` (or the dashboard); they are passed to the
 // container as environment variables so the radar reads them the same way it does in CI.
@@ -136,12 +139,13 @@ async function runRadar(cmd, env) {
   const stored = await env.STATE.get(STATE_KEY);
   const state = stored ? toBase64(await stored.arrayBuffer()) : "";
 
+  const tracking = await sourceConfig(env, baseConfig);
   const container = getContainer(env.RADAR_CONTAINER, "radar");
   const res = await container.fetch(
     new Request(`http://container/run?cmd=${cmd}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ state }),
+      body: JSON.stringify({ state, sources: tracking.sources }),
     }),
   );
   if (!res.ok) throw new Error(`container HTTP ${res.status}`);
@@ -172,6 +176,11 @@ export default {
     if (url.pathname === "/") return new Response(page, { headers: readingHeaders("text/html; charset=utf-8") });
     if (url.pathname === "/reader.css") return new Response(styles, { headers: readingHeaders("text/css; charset=utf-8") });
     if (url.pathname === "/reader.js") return new Response(client, { headers: readingHeaders("application/javascript; charset=utf-8") });
+    if (url.pathname === "/tracking.js") return new Response(trackingClient, { headers: readingHeaders("application/javascript; charset=utf-8") });
+    if (url.pathname === "/api/tracking") {
+      if (!authorized(request, env)) return new Response("unauthorized", { status: 401 });
+      return trackingApi(request, env, baseConfig);
+    }
     if (url.pathname === "/api/upload") return uploadReport(request, env, url);
 
     if (url.pathname === "/api/reports") {

@@ -11,6 +11,7 @@ POST /run?cmd=daily|sources   body: {"state": "<base64 tar.gz or empty>"}
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -45,13 +46,38 @@ def pack(src: Path) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def run(cmd: str, state_b64: str) -> dict:
+def runtime_config(sources: dict | None) -> Path:
+    """Keep image defaults; only override the explicitly managed tracking sources."""
+    cfg = json.loads((APP / "config.json").read_text())
+    if sources is not None:
+        sites = {}
+        defaults = cfg.get("sitemaps", {})
+        for name, site in sources["sitemaps"].items():
+            if not site.get("enabled", True):
+                continue
+            item = {k: v for k, v in site.items() if k != "enabled"}
+            if item.get("shards"):
+                import re
+                re.compile(item["shards"])
+            if defaults.get(name, {}).get("index") != item["index"]:
+                item["snapshot_key"] = name + "-" + hashlib.sha256(item["index"].encode()).hexdigest()[:12]
+            sites[name] = item
+        cfg["sitemaps"] = sites
+        cfg["x_accounts"] = sources["x_accounts"]
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "runtime-config.json"
+    path.write_text(json.dumps(cfg, ensure_ascii=False))
+    return path
+
+
+def run(cmd: str, state_b64: str, sources: dict | None = None) -> dict:
     state = WORK / "state"
     report = WORK / "report.md"
     unpack(state_b64, state)
     report.unlink(missing_ok=True)
 
-    args = [sys.executable, "-m", "radar", cmd, "--state", str(state), "--out", str(report)]
+    config_path = runtime_config(sources)
+    args = [sys.executable, "-m", "radar", cmd, "--config", str(config_path), "--state", str(state), "--out", str(report)]
     if os.environ.get("RADAR_EMAIL_TO"):
         args.append("--mail")
 
@@ -88,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length) or b"{}")
         with LOCK:
-            result = run(cmd, body.get("state", ""))
+            result = run(cmd, body.get("state", ""), body.get("sources"))
         self._send(200, json.dumps(result).encode(), "application/json")
 
     def _send(self, status: int, payload: bytes, ctype: str) -> None:

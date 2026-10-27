@@ -7,11 +7,16 @@
   <title>新词雷达 · 每日报告</title>
   <link rel="stylesheet" href="/reader.css">
   <script src="/reader.js" defer></script>
+  <script src="/tracking.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="新词雷达首页"><span class="brand-icon" aria-hidden="true">◎</span>新词雷达</a>
     <span class="domain">radar.9180.net</span>
+    <nav id="workspace-nav" class="workspace-nav" aria-label="工作区导航" hidden>
+      <button id="show-reports" aria-pressed="true">报告</button>
+      <button id="show-tracking" aria-pressed="false">跟踪源</button>
+    </nav>
     <button id="logout" class="quiet" hidden>退出查看</button>
   </header>
   <main id="login" class="login">
@@ -47,5 +52,29 @@
       <footer class="reading-foot">搜索量为报告模型估算，供趋势判断参考。首次快照建立后，后续报告才会显示变化。</footer>
     </main>
   </div>
+  <main id="tracking-panel" class="tracking-panel" hidden>
+    <header class="tracking-heading"><div><p class="intro">控制面板</p><h1>管理你的跟踪源</h1><p class="muted">每天北京时间 09:30 抓取一次。保存后下次抓取生效，历史报告不会改变。</p></div><button id="save-tracking" disabled>保存并应用</button></header>
+    <p id="tracking-message" class="tracking-message" role="status"></p>
+    <p id="tracking-error" class="error" role="alert"></p>
+    <div class="tracking-toolbar"><div><h2>对标站 sitemap</h2><p id="tracking-count" class="muted"></p></div><button id="new-sitemap" class="quiet">＋ 添加来源</button></div>
+    <p class="muted">新来源首次抓取只建立快照，下一次才比较新增页面。停用会保留快照；更换地址会重新建立基线。</p>
+    <div id="sitemap-list" class="sitemap-list"></div>
+    <form id="sitemap-editor" class="sitemap-editor" hidden>
+      <h3 id="editor-title">添加 sitemap 来源</h3>
+      <label>从上游示例填入（可选）<select id="site-preset"><option value="">手动填写 sitemap</option></select></label>
+      <p class="hint">模板来自上游 0.6.0，只填入表单，不会自动启用。请按需要选择少量来源。</p>
+      <div class="editor-grid">
+        <label>来源标识<input id="site-id" required maxlength="64" placeholder="例如 competitor-a" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}"></label>
+        <label>Sitemap 地址<input id="site-url" required type="url" placeholder="https://example.com/sitemap.xml"></label>
+        <label>请求间隔（秒）<input id="site-pause" required type="number" min="1" max="30" step="0.5" value="3"></label>
+        <label class="check-label"><input id="site-locales" type="checkbox"> 多语言网址去重（如 /en/、/zh-CN/）</label>
+      </div>
+      <details><summary>高级：sitemap 索引分片过滤</summary><label>仅抓取匹配的子 sitemap<input id="site-shards" maxlength="256" placeholder="例如 /tools/.*\.xml$"></label><p class="hint">普通 sitemap 留空。索引文件需要填写正则表达式，以选择要读取的子 sitemap。</p></details>
+      <p id="editor-error" class="error" role="alert"></p>
+      <div class="editor-actions"><button type="submit">加入来源列表</button><button id="cancel-editor" type="button" class="quiet">取消编辑</button></div>
+    </form>
+    <section class="x-tracking"><h2>X 关注账号</h2><p class="muted">每行一个用户名，不含 @ 或网址。X 抓取会产生 AIsa 调用费用；留空对应分组可停用该组。</p><div class="editor-grid"><label>官方 / 实验室账号<textarea id="x-labs" rows="8" spellcheck="false"></textarea></label><label>博主账号<textarea id="x-bloggers" rows="8" spellcheck="false"></textarea></label></div></section>
+    <footer class="tracking-footer"><span id="tracking-updated" class="muted"></span><div class="editor-actions"><button id="reload-tracking" class="quiet">重新读取已保存配置</button><button id="save-tracking-bottom" disabled>保存并应用</button></div></footer>
+  </main>
 </body>
 </html>

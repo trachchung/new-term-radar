@@ -1,0 +1,53 @@
+"use strict";
+let trackingDraft=null, trackingRevision=null, trackingDirty=false, editingSite=null, trackingBusy=false;
+const trackEl=id=>document.getElementById(id);
+function trackingLoading(busy){for(const field of trackEl('tracking-panel').querySelectorAll('button,input,select,textarea'))field.disabled=busy;for(const id of ['save-tracking','save-tracking-bottom'])trackEl(id).disabled=busy||!trackingDirty;}
+function markTracking(){trackingDirty=true;trackEl('save-tracking').disabled=false;trackEl('save-tracking-bottom').disabled=false;trackEl('tracking-message').textContent='有未保存的修改。点击“保存并应用”后生效。';}
+function drawSitemaps(){
+ const list=trackEl('sitemap-list');list.replaceChildren();const sites=Object.entries(trackingDraft.sitemaps);
+ trackEl('tracking-count').textContent=`${sites.filter(([,s])=>s.enabled).length} 个已启用 · ${sites.length} 个来源`;
+ if(!sites.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='还没有 sitemap 来源。添加对标站的 sitemap，开始积累新增页面。';list.append(empty);}
+ for(const [id,site] of sites){
+  const row=document.createElement('div');row.className='sitemap-row';
+  const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=site.enabled;toggle.setAttribute('aria-label','启用 '+id);toggle.onchange=()=>{site.enabled=toggle.checked;markTracking();drawSitemaps();};
+  const content=document.createElement('div');content.className='source-description';const name=document.createElement('strong');name.textContent=id;
+  const address=document.createElement('a');address.textContent=site.index;address.href=site.index;address.target='_blank';address.rel='noopener noreferrer';
+  const info=document.createElement('small');info.textContent=`${site.enabled?'已启用':'已停用'} · 请求间隔 ${site.pause} 秒${site.strip_locale?' · 多语言去重':''}${site.shards?' · 已设置分片过滤':''}`;content.append(name,address,info);
+  const actions=document.createElement('div');actions.className='source-actions';
+  const edit=document.createElement('button');edit.className='quiet';edit.textContent='编辑';edit.setAttribute('aria-label','编辑 '+id);edit.onclick=()=>editSitemap(id);
+  const remove=document.createElement('button');remove.className='quiet';remove.textContent='移除';remove.setAttribute('aria-label','移除 '+id);remove.onclick=()=>{delete trackingDraft.sitemaps[id];if(editingSite===id)trackEl('sitemap-editor').hidden=true;markTracking();drawSitemaps();};actions.append(edit,remove);row.append(toggle,content,actions);list.append(row);
+ }
+}
+function editSitemap(id=null){
+ if(!trackingDraft||trackingBusy)return;editingSite=id;trackEl('site-preset').value='';const site=id?trackingDraft.sitemaps[id]:{};
+ trackEl('site-id').value=id||'';trackEl('site-id').readOnly=Boolean(id);trackEl('site-url').value=site.index||'';trackEl('site-pause').value=site.pause??3;trackEl('site-locales').checked=site.strip_locale??false;trackEl('site-shards').value=site.shards||'';trackEl('editor-title').textContent=id?'编辑 '+id:'添加 sitemap 来源';trackEl('sitemap-editor').querySelector('[type=submit]').textContent=id?'更新来源列表':'加入来源列表';trackEl('editor-error').textContent='';trackEl('sitemap-editor').hidden=false;trackEl(id?'site-url':'site-id').focus();
+}
+async function readTracking(){
+ if(trackingBusy)return;trackingBusy=true;trackingLoading(true);trackEl('tracking-error').textContent='';trackEl('tracking-message').textContent='正在读取已保存配置…';trackEl('save-tracking').disabled=true;
+ try{const response=await api('/api/tracking');const data=await response.json();trackingDraft=data.sources;trackingRevision=data.revision;trackingDirty=false;drawSitemaps();for(const group of ['labs','bloggers'])trackEl('x-'+group).value=trackingDraft.x_accounts[group].join('\n');trackEl('sitemap-editor').hidden=true;trackEl('tracking-message').textContent='配置已读取。修改后请点击“保存并应用”。';trackEl('tracking-updated').textContent=data.updatedAt?'最近保存：'+new Date(data.updatedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京时间）':'当前使用项目初始配置';}
+ catch(error){trackEl('tracking-error').textContent=error.message;trackEl('tracking-message').textContent='读取失败，请重试。';}
+ finally{trackingBusy=false;trackingLoading(false);}
+}
+async function saveTracking(){
+ if(!trackingDraft||trackingBusy)return;trackingBusy=true;trackingLoading(true);trackEl('save-tracking').disabled=true;trackEl('tracking-error').textContent='';trackEl('tracking-message').textContent='正在保存…';
+ const session=access;
+ try{
+  const response=await fetch('/api/tracking',{method:'PUT',headers:{Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({revision:trackingRevision,sources:trackingDraft})});
+  if(access!==session||!access)return;const data=await response.json();if(response.status===401){logout();throw Error('请重新登录');}if(!response.ok)throw Error(data.error||'保存失败，请重试');
+  trackingDraft=data.sources;trackingRevision=data.revision;trackingDirty=false;drawSitemaps();trackEl('tracking-message').textContent='已保存到 R2，将在下次 09:30 抓取时应用。';trackEl('tracking-updated').textContent='最近保存：'+new Date(data.updatedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京时间）';
+ }catch(error){trackEl('tracking-error').textContent=error.message;trackEl('tracking-message').textContent='未确认保存，请按错误提示处理。';}
+ finally{trackingBusy=false;trackingLoading(false);}
+}
+function showTracking(){trackEl('workspace').hidden=true;trackEl('tracking-panel').hidden=false;trackEl('show-tracking').setAttribute('aria-pressed','true');trackEl('show-reports').setAttribute('aria-pressed','false');if(!trackingDraft)readTracking();}
+function showReports(){trackEl('tracking-panel').hidden=true;trackEl('workspace').hidden=false;trackEl('show-tracking').setAttribute('aria-pressed','false');trackEl('show-reports').setAttribute('aria-pressed','true');}
+trackEl('show-tracking').onclick=showTracking;trackEl('show-reports').onclick=showReports;trackEl('new-sitemap').onclick=()=>editSitemap();trackEl('cancel-editor').onclick=()=>trackEl('sitemap-editor').hidden=true;
+trackEl('sitemap-editor').onsubmit=event=>{
+ event.preventDefault();try{const id=trackEl('site-id').value.trim();if(!editingSite&&Object.hasOwn(trackingDraft.sitemaps,id))throw Error('来源标识已存在，请换一个，或编辑原来源');const url=new URL(trackEl('site-url').value.trim());if(url.protocol!=='https:')throw Error('请填写 HTTPS sitemap 地址');const shards=trackEl('site-shards').value.trim();if(shards)new RegExp(shards);trackingDraft.sitemaps[id]={index:url.href,pause:Number(trackEl('site-pause').value),strip_locale:trackEl('site-locales').checked,enabled:editingSite?trackingDraft.sitemaps[editingSite].enabled:true,...(shards?{shards}:{})};drawSitemaps();markTracking();trackEl('sitemap-editor').hidden=true;}catch(error){trackEl('editor-error').textContent=error.message;}
+};
+for(const group of ['labs','bloggers'])trackEl('x-'+group).oninput=event=>{if(!trackingDraft)return;trackingDraft.x_accounts[group]=[...new Set(event.target.value.split(/[\s,，;；]+/).map(x=>x.replace(/^@/,'' )).filter(Boolean))];markTracking();};
+trackEl('save-tracking').onclick=saveTracking;trackEl('save-tracking-bottom').onclick=saveTracking;trackEl('reload-tracking').onclick=readTracking;
+window.addEventListener('beforeunload',event=>{if(trackingDirty){event.preventDefault();event.returnValue='';}});
+
+const trackingPresets={"toolify": {"index": "https://www.toolify.ai/sitemap.xml", "shards": "sitemap_tools_(1[6-9]|[2-9]\\d)\\.xml$", "pause": 5, "strip_locale": true}, "aixploria": {"index": "https://www.aixploria.com/sitemap.xml", "shards": "sitemap-posttype-post\\.20(2[6-9]|[3-9]\\d)\\d{2}\\.xml$", "pause": 2}, "ai-bot.cn": {"index": "https://ai-bot.cn/sitemap.xml", "pause": 3}, "opentools": {"index": "https://opentools.ai/sitemap.xml", "shards": "/(tools|llms|mcp)-sitemap\\.xml$", "pause": 2}, "dang": {"index": "https://dang.ai/sitemap.xml", "pause": 2}, "clipfly": {"index": "https://www.clipfly.ai/sitemaps/en.xml", "pause": 2, "strip_locale": true}, "aitoptools": {"index": "https://aitoptools.com/sitemap.xml", "pause": 2}, "futurepedia": {"index": "https://www.futurepedia.io/sitemap_tools.xml", "pause": 2}};
+for(const name of Object.keys(trackingPresets)){const option=document.createElement('option');option.value=name;option.textContent=name;trackEl('site-preset').append(option);}
+trackEl('site-preset').onchange=event=>{const id=event.target.value;if(!id)return;const value=trackingPresets[id];editingSite=Object.hasOwn(trackingDraft.sitemaps,id)?id:null;trackEl('site-id').readOnly=Boolean(editingSite);trackEl('site-id').value=id;trackEl('site-url').value=value.index;trackEl('site-pause').value=value.pause||3;trackEl('site-locales').checked=Boolean(value.strip_locale);trackEl('site-shards').value=value.shards||'';};

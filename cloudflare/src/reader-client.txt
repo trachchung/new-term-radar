@@ -80,9 +80,9 @@ async function loadArchive(more=false){
     if(!entries.length){$("report-date").textContent="等待第一期报告";$("report-meta").textContent="";$("report").replaceChildren();$("report-tabs").replaceChildren();$("download").disabled=true;}
   }finally{loading=false;$("refresh").disabled=false;$("more").disabled=false;}
 }
-function logout(){requestNumber++;access="";entries=[];selected=null;markdown="";cursor=null;$("access-token").value="";$("login").hidden=false;$("workspace").hidden=true;$("logout").hidden=true;$("report").replaceChildren();$("dates").replaceChildren();$("access-token").focus();}
+function logout(){trackingDraft=null;trackingRevision=null;trackingDirty=false;$("tracking-panel").hidden=true;$("workspace-nav").hidden=true;$("sitemap-list").replaceChildren();$("x-labs").value="";$("x-bloggers").value="";requestNumber++;access="";entries=[];selected=null;markdown="";cursor=null;$("access-token").value="";$("login").hidden=false;$("workspace").hidden=true;$("logout").hidden=true;$("report").replaceChildren();$("dates").replaceChildren();$("access-token").focus();}
 $("login-form").onsubmit=async event=>{event.preventDefault();access=$("access-token").value.trim();$("access-token").value="";$("login-button").disabled=true;$("login-error").textContent="";
-  try{await loadArchive();$("login").hidden=true;$("workspace").hidden=false;$("logout").hidden=false;}
+  try{await loadArchive();$("login").hidden=true;$("workspace").hidden=false;$("logout").hidden=false;$("workspace-nav").hidden=false;}
   catch(error){access="";$("login-error").textContent=error.message;}
   finally{$("login-button").disabled=false;}
 };
