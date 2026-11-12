@@ -132,7 +132,7 @@ curl -sS -H "Authorization: Bearer <VIEW_TOKEN>" https://radar.9180.net/report  
 
 报告按北京时间日期保存到 R2 的 `reports/YYYY-MM-DD/daily-1.md`、`daily-2.md` 或 `sources-1.md` 等。同一天同类型按数字递增，每次新增归档；写入使用 R2 的条件创建，已有批次不会覆盖。页面显示日期加批次号，例如 `2026-10-13-1`。来源任务没有新报告时不会创建空归档。`report.md` 继续用于原有最新报告接口。
 
-网页提供日期选择、日报与来源更新切换、Markdown 下载。部署 workflow 验证页面、未登录保护和已有归档读取。手动运行使用 `run-cloudflare.yml`，依次执行 sources、daily。
+网页提供日期选择、日报与来源更新切换、Markdown 下载。部署 workflow 验证页面、未登录保护和已有归档读取。手动运行使用 `run-cloudflare.yml`，仅执行一次完整 daily（包含 X、Hugging Face）。生产定时任务每天北京时间 09:30 执行一次；不再单独定时运行 sources，独立 Python workflow 仅保留手动触发。
 
 执行完成后，向用户报告：
 
@@ -146,3 +146,15 @@ curl -sS -H "Authorization: Bearer <VIEW_TOKEN>" https://radar.9180.net/report  
 - 不把任何 token、API key、VIEW_TOKEN、OAuth 回调链接（含 `code=` 的 URL）写入仓库、日志、聊天或提交信息。
 - 不把 `.env`、`gsc_token.json`、`gsc_client.json` 提交到仓库。
 - 完成后，如果 `wrangler login` 或 `gh auth` 授权范围过大，提醒用户之后可以在对应平台撤销。
+
+## 跟踪源控制面板
+
+在报告页登录后点击顶部“跟踪源”。可以新增、编辑、停用或移除 sitemap，并维护 X 官方账号和博主列表。sitemap 支持 HTTPS 地址、请求间隔、多语言去重和索引分片过滤；添加表单包含上游 0.6.0 的 8 个站点模板，只填表，不会自动启用。
+
+点击“保存并应用”后，配置存入私有 R2 的 `settings/tracking-sources.json`。每日北京时间 09:30 的容器任务会读取配置并应用，不需要重新部署。多个页面同时编辑时，过期版本保存会返回冲突，需重新读取后编辑。
+
+初始配置来自镜像内的 config.json。运行时只覆盖 sitemap 与 X 账号，不修改主题、关键词、API 密钥或历史报告。停用来源保留快照；新增来源或变更网址会建立新快照，原有来源保持原基线。移除只影响后续抓取，不删除历史报告。
+
+管理接口：`GET /api/tracking` 读取、`PUT /api/tracking` 保存，使用现有 VIEW_TOKEN。上传专用 UPLOAD_TOKEN 无权访问配置。配置只能包含跟踪源，不要填 API 密钥。URL 只接受公共 HTTPS 站点；实际 sitemap 抓取还会校验 DNS 地址与重定向目标。
+
+本次只增加源管理及上游 sitemap 模板，没有整包升级上游 0.6.0，也没有自动启用其新增付费信号。

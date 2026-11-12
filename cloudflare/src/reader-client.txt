@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 let access = "", entries = [], selected = null, markdown = "", cursor = null, loading = false, requestNumber = 0;
-const titles = { daily: "每日综合报告", sources: "来源更新" };
+const titles = { daily: "每日综合报告", sources: "来源更新", grok: "Grok 关键词" };
 const tableLabels = {"Keyword":"关键词","Type":"类型","Behind":"对应新词","New?":"新出现","Est. searches/day":"估算搜索 / 天","Started rising":"开始上升","Peak vs gpts":"峰值 vs gpts","Peak day":"峰值日期","Last 7 days vs the 7 before":"近 7 天变化","Now":"当前趋势","Decision":"建议","Term":"新词","Signals":"来源信号","Name score":"新词评分","Known":"已覆盖","Search variants":"搜索变体","Examples":"示例","Repo":"项目","Per day":"星数 / 天","Since yesterday":"较昨日","Age (days)":"项目天数","About":"简介","prioritize":"优先关注","watch":"继续观察","skip":"暂时跳过","still rising":"持续上升","holding":"保持热度","fading":"热度下降","flat":"平稳","name":"名称","generic":"通用词","yes":"是","no":"否","none":"无"};
 const translations = {"New-term radar":"新词雷达", "Keyword table: the new names and the generic terms behind them":"关键词趋势 · 新名字与背后的需求", "Candidate new terms (names first; terms you already cover are marked)":"候选新词", "Data status":"数据状态", "① Source leads of the last 24 hours (kept by the frequent job)":"近 24 小时来源线索", "② Single-repo breakouts (created in the last 14 days, by stars a day; 🆕 = first day above the bar)":"GitHub 新项目 · 星数增长", "⑤ Review (terms reported 14 days ago: did they rise in Google Trends?)":"14 天后趋势复盘"};
 async function api(path) {
@@ -52,7 +52,7 @@ function drawDates() {
   $("dates").replaceChildren();
   for(const group of dates){const date=group.date,batch=group.batch;const button=document.createElement("button");button.className="date-button";button.dataset.date=date;button.setAttribute("aria-current",selected?.date===date&&selected?.batch===batch?"date":"false");
     const label=document.createElement("span");label.textContent=batch?`${date}-${batch}`:date;
-    const detail=document.createElement("small");detail.textContent=entries.filter(item=>item.date===date&&item.batch===batch).map(item=>item.kind==="daily"?"日报":"来源更新").join(" · ");button.append(label,detail);button.onclick=()=>selectReport(entries.find(item=>item.date===date&&item.batch===batch&&item.kind==="daily")||group);$("dates").append(button);}
+    const detail=document.createElement("small");detail.textContent=entries.filter(item=>item.date===date&&item.batch===batch).map(item=>item.kind==="daily"?"日报":item.kind==="grok"?"Grok":"来源更新").join(" · ");button.append(label,detail);button.onclick=()=>selectReport(entries.find(item=>item.date===date&&item.batch===batch&&item.kind==="daily")||group);$("dates").append(button);}
   $("archive-status").textContent=dates.length?`${dates.length} 个报告批次`:"还没有报告。任务完成后会自动出现在这里。";
   $("more").hidden=!cursor;
 }
@@ -80,9 +80,9 @@ async function loadArchive(more=false){
     if(!entries.length){$("report-date").textContent="等待第一期报告";$("report-meta").textContent="";$("report").replaceChildren();$("report-tabs").replaceChildren();$("download").disabled=true;}
   }finally{loading=false;$("refresh").disabled=false;$("more").disabled=false;}
 }
-function logout(){requestNumber++;access="";entries=[];selected=null;markdown="";cursor=null;$("access-token").value="";$("login").hidden=false;$("workspace").hidden=true;$("logout").hidden=true;$("report").replaceChildren();$("dates").replaceChildren();$("access-token").focus();}
+function logout(){trackingDraft=null;trackingRevision=null;trackingDirty=false;$("tracking-panel").hidden=true;$("workspace-nav").hidden=true;$("sitemap-list").replaceChildren();$("x-labs").value="";$("x-bloggers").value="";requestNumber++;access="";entries=[];selected=null;markdown="";cursor=null;$("access-token").value="";$("login").hidden=false;$("workspace").hidden=true;$("logout").hidden=true;$("report").replaceChildren();$("dates").replaceChildren();$("access-token").focus();}
 $("login-form").onsubmit=async event=>{event.preventDefault();access=$("access-token").value.trim();$("access-token").value="";$("login-button").disabled=true;$("login-error").textContent="";
-  try{await loadArchive();$("login").hidden=true;$("workspace").hidden=false;$("logout").hidden=false;}
+  try{await loadArchive();$("login").hidden=true;$("workspace").hidden=false;$("logout").hidden=false;$("workspace-nav").hidden=false;}
   catch(error){access="";$("login-error").textContent=error.message;}
   finally{$("login-button").disabled=false;}
 };

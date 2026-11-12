@@ -20,9 +20,12 @@ lacks would come back tomorrow as "new".
 from __future__ import annotations
 
 import gzip
+import ipaddress
 import re
+import socket
 import time
 import urllib.request
+from urllib.parse import urlparse
 from pathlib import Path
 
 from . import UA, snap
@@ -42,11 +45,28 @@ _LOCALE = rf"^(https?://[^/]+)/(?:{LANGS})(?:[-_][A-Za-z]{{2,4}})?(?=/)"
 _LOC = re.compile(r"<loc>\s*(?:<!\[CDATA\[)?\s*([^<\s\]]+)\s*(?:\]\]>)?\s*</loc>")
 
 
+def public_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise ValueError("sitemap must be a public HTTPS URL")
+    addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
+    if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
+        raise ValueError("private sitemap address is not allowed")
+
+
+class PublicRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(url: str) -> str:
+    public_url(url.replace("&amp;", "&"))
     req = urllib.request.Request(url.replace("&amp;", "&"), headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+    opener = urllib.request.build_opener(PublicRedirect())
     for attempt in range(RETRIES):
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
+            with opener.open(req, timeout=TIMEOUT) as res:
                 body = res.read()
             return (gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body).decode("utf-8", "replace")
         except (OSError, ValueError):
@@ -80,7 +100,8 @@ def diff(cfg: dict, state: Path) -> dict:
         return {"skipped": True}
     report, recent, baseline = {}, [], []
     for i, (site, s) in enumerate(cfg["sitemaps"].items()):
-        path = state / "sitemaps" / f"{re.sub(r'[^A-Za-z0-9._-]', '_', site)}.json.gz"
+        snapshot_key = s.get("snapshot_key", site)
+        path = state / "sitemaps" / f"{re.sub(r'[^A-Za-z0-9._-]', '_', snapshot_key)}.json.gz"
         stored = snap.load(path)
         old = set(stored) if stored is not None else None
         pause = s.get("pause", DEFAULT_PAUSE)
