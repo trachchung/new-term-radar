@@ -468,13 +468,16 @@ def test_sources_run_reports_and_keeps_a_new_name(tmp_path, monkeypatch):
 def test_daily_run_writes_a_report_when_every_signal_is_down(tmp_path, monkeypatch):
     def down(*a, **k):
         raise OSError("network is down")
-    for mod, fn in ((cli.sources, "x_new"), (cli.sources, "hf_new"), (cli.breakout, "breakouts"), (cli.sitemaps, "diff")):
+    for mod, fn in ((cli.sources, "x_new"), (cli.sources, "hf_new"), (cli.breakout, "breakouts"), (cli.sitemaps, "diff"),
+                    (cli.hub.feeds, "get"), (cli.hub.breakout, "_get")):
         monkeypatch.setattr(mod, fn, down)
     out = tmp_path / "report.md"
     assert cli.main(["daily", "--config", str(_write_config(tmp_path)), "--state", str(tmp_path / "s"), "--out", str(out),
                      "--skip", "newsites,review"]) == 0
     text = out.read_text()
     assert text.count("network is down") >= 4 and out.with_suffix(".json").exists()
+    # the hub still writes its page, with what failed
+    assert "network is down" in out.with_name("repos.html").read_text()
 
 
 def test_daily_report_in_chinese(tmp_path, monkeypatch):
@@ -483,7 +486,7 @@ def test_daily_report_in_chinese(tmp_path, monkeypatch):
         {"repo": "Niko1221/Strata", "stars": 7734, "velocity": 859, "delta": 600, "age_days": 9.0, "description": "Qwen3.8", "new": True}]})
     out = tmp_path / "report.md"
     cli.main(["daily", "--config", str(_write_config(tmp_path, lang="zh")), "--state", str(tmp_path / "s"), "--out", str(out),
-              "--skip", "x,hf,sitemaps,newsites,review"])
+              "--skip", "x,hf,sitemaps,newsites,review,hub"])
     text = out.read_text()
     assert "## 新词雷达" in text and "🆕 [Niko1221/Strata]" in text and "| +600 |" in text
 
@@ -2207,3 +2210,38 @@ def test_keyword_table_shows_the_year_your_rank_threads_and_the_dot_com(cfg, tmp
     zh = "\n".join(report.keyword_table(cfg, uc))
     assert "| 现在 | 近 12 个月 | 首次有搜索 |" in zh and "| **优先** · 你在第 1 → 更新现有页 |" in zh and "| 观察 → 新建页面 |" in zh
     assert "上升,6 个月 +120%" in zh and "首页上的论坛帖" in zh and "**synthiddetector.com 未注册**" in zh
+
+
+# --- Repo Hub: every trending repo, one row each, with its sources ------------------------
+
+from radar import hub  # noqa: E402
+
+
+def test_hub_merges_sources_keeps_old_repos_marks_leads_and_forgets_after_retention(cfg, tmp_path, monkeypatch):
+    rss = {"daily": [("Niko/universal-modder", "AI mod generator")], "weekly": [("old/kit", "</script><b>kit</b>")], "monthly": []}
+    monkeypatch.setattr(hub.feeds, "trending_rss", lambda since: rss[since])
+    monkeypatch.setattr(hub.feeds, "hellogithub_issue", lambda: (127, [("kit", "https://github.com/old/kit", "一个工具"),
+                                                                        ("site", "https://example.com", "not a repo")]))
+    asked = []
+    monkeypatch.setattr(hub.breakout, "_get", lambda path: asked.append(path) or {
+        "stargazers_count": 50000, "created_at": "2019-01-01T00:00:00Z", "description": "from GitHub"})
+    conn = store.connect(tmp_path)
+    store.record(conn, [{"term": "universal modder", "kinds": ["breakout"], "signals": ["x"]}])
+    bo = {"breakouts": [{"repo": "Niko/universal-modder", "stars": 900, "created": "2026-10-30", "description": "AI mods"}]}
+    got = hub.hub(cfg, tmp_path, bo, conn, today=date(2026, 10, 31))
+    rows = {r["repo"]: r for r in got["rows"]}
+    assert set(rows) == {"Niko/universal-modder", "old/kit"}
+    young, old = rows["Niko/universal-modder"], rows["old/kit"]
+    # breakout already knows the stars and age: only the trending/HelloGitHub repo is looked up
+    assert asked == ["/repos/old/kit"] and young["stars"] == 900 and young["young"] and young["lead"]
+    assert set(young["sources"]) == {"breakout", "trending_daily"} and "created%3A%3E%3D2026-10-17" in young["sources"]["breakout"]
+    assert set(old["sources"]) == {"trending_weekly", "hellogithub"} and not old["young"] and not old["lead"]
+    assert old["sources"]["hellogithub"] == "https://hellogithub.com/periodical/volume/127"
+    # the standalone page carries the data without letting a description close the script
+    page = hub.page(got)
+    assert page.count("</script>") == 2 and '<script id="hub-data"' in page and "/hub.js" not in page
+    # listed again later: first seen stays; not listed for RETAIN_DAYS: gone
+    rss.update(daily=[], weekly=[])
+    monkeypatch.setattr(hub.feeds, "hellogithub_issue", lambda: (128, []))
+    later = hub.hub(cfg, tmp_path, {}, conn, today=date(2026, 10, 31) + timedelta(days=hub.RETAIN_DAYS + 1))
+    assert later["rows"] == []

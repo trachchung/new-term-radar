@@ -138,18 +138,26 @@ def awesome(c: dict) -> tuple[list[dict], int]:
 RSS_ITEM = re.compile(r"<item>.*?<title>(.*?)</title>.*?<description>(.*?)</description>", re.S)
 
 
-def github_trending(c: dict) -> tuple[list[dict], int]:
-    """Today's GitHub trending, all languages, through mshibanami's RSS mirror (github.com/trending has no feed).
-    Kept: toolish by name or first paragraph, and created in the last `repo_days`; trending also lists old repos
-    having a good week, and an old name is not a new term."""
-    xml = get("https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml").decode("utf-8", "replace")
-    since = datetime.now(timezone.utc) - timedelta(days=c["repo_days"])
+def trending_rss(since: str = "daily") -> list[tuple[str, str]]:
+    """GitHub trending, all languages, through mshibanami's RSS mirror (github.com/trending has no feed):
+    (owner/repo, first paragraph of the description) for `since` daily, weekly or monthly."""
+    xml = get(f"https://mshibanami.github.io/GitHubTrendingRSS/{since}/all.xml").decode("utf-8", "replace")
     out = []
     for full, desc in RSS_ITEM.findall(xml):
-        full = clean(full, 140)
         first = re.search(r"<p>(.*?)</p>", html.unescape(desc), re.S)
-        about = clean(first.group(1) if first else "")
-        if "/" not in full or not TOOLISH.search(f"{full} {about}"):
+        full = clean(full, 140)
+        if "/" in full:
+            out.append((full, clean(first.group(1) if first else "")))
+    return out
+
+
+def github_trending(c: dict) -> tuple[list[dict], int]:
+    """Today's GitHub trending. Kept: toolish by name or first paragraph, and created in the last `repo_days`;
+    trending also lists old repos having a good week, and an old name is not a new term."""
+    since = datetime.now(timezone.utc) - timedelta(days=c["repo_days"])
+    out = []
+    for full, about in trending_rss():
+        if not TOOLISH.search(f"{full} {about}"):
             continue
         # ponytail: one /repos call per toolish trending repo (~10 a day), batch them through GraphQL if the rate limit bites
         try:
@@ -168,13 +176,18 @@ HELLOGITHUB = "https://raw.githubusercontent.com/521xueweihan/HelloGitHub/master
 HG_ENTRY = re.compile(r"^\d+、\[([^\]]{2,80})\]\((?:\S*?target=)?(https?://[^)\s]+)\)[：:]?\s*(.*)$", re.M)
 
 
-def hellogithub(c: dict) -> tuple[list[dict], int]:
-    """The latest issue of HelloGitHub (monthly, on the 28th, in Chinese), its toolish projects. Old repos stay:
-    the news there is that Chinese readers just heard of them."""
+def hellogithub_issue() -> tuple[int, list[tuple[str, str, str]]]:
+    """The latest issue of HelloGitHub (monthly, on the 28th, in Chinese): its number and (name, link, description)
+    of every project in it."""
     issue = max(map(int, re.findall(r"content/HelloGitHub(\d+)\.md", get(HELLOGITHUB + "README.md").decode("utf-8", "replace"))))
     text = get(f"{HELLOGITHUB}content/HelloGitHub{issue}.md").decode("utf-8", "replace")
-    return [{"key": link, "name": breakout.repo_term(name), "url": link, "about": clean(desc), "fresh": True}
-            for name, link, desc in HG_ENTRY.findall(text) if TOOLISH.search(f"{name} {desc}")], 0
+    return issue, [(name, link, clean(desc)) for name, link, desc in HG_ENTRY.findall(text)]
+
+
+def hellogithub(c: dict) -> tuple[list[dict], int]:
+    """HelloGitHub's toolish projects. Old repos stay: the news there is that Chinese readers just heard of them."""
+    return [{"key": link, "name": breakout.repo_term(name), "url": link, "about": desc, "fresh": True}
+            for name, link, desc in hellogithub_issue()[1] if TOOLISH.search(f"{name} {desc}")], 0
 
 
 def google_new(c: dict) -> tuple[list[dict], int]:

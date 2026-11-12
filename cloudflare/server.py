@@ -75,6 +75,8 @@ def run(cmd: str, state_b64: str, sources: dict | None = None) -> dict:
     report = WORK / "report.md"
     unpack(state_b64, state)
     report.unlink(missing_ok=True)
+    repos = WORK / "repos.json"
+    repos.unlink(missing_ok=True)
 
     config_path = runtime_config(sources)
     args = [sys.executable, "-m", "radar", cmd, "--config", str(config_path), "--state", str(state), "--out", str(report)]
@@ -92,6 +94,7 @@ def run(cmd: str, state_b64: str, sources: dict | None = None) -> dict:
         # Only hand back a new state when the run finished; a half-run would corrupt the leads DB.
         "state": pack(state) if code == 0 else "",
         "report": report.read_text() if report.exists() else "",
+        "repos": repos.read_text() if repos.exists() else "",
         "log": out[-4000:],
     }
 

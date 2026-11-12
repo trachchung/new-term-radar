@@ -1,0 +1,123 @@
+"use strict";
+// Repo Hub: the table behind /repos on the reader, and inside reports/repos.html (data embedded there).
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const TEXT = {
+    en: {search: "Search repos and descriptions", all: "All sources", young: (d) => `Young only (≤ ${d} days)`,
+         count: (n, all) => `${n} of ${all} repos`, updated: (d) => `Updated ${d}`, empty: "No repo matches.",
+         repo: "Repo", description: "Description", stars: "★", velocity: "★/day", created: "Created",
+         first: "First seen", last: "Last seen", sources: "Sources", lead: "Lead",
+         leadTitle: "Already a lead in the radar", youngTitle: "Created in the young-repo window",
+         denied: "Wrong token.", missing: "No hub yet: it is written by the next daily run.", failed: "Could not load the hub.",
+         errors: "Sources that failed this run: "},
+    zh: {search: "搜索仓库和描述", all: "全部来源", young: (d) => `只看新仓库(≤ ${d} 天)`,
+         count: (n, all) => `${n} / ${all} 个仓库`, updated: (d) => `更新于 ${d}`, empty: "没有匹配的仓库。",
+         repo: "仓库", description: "描述", stars: "★", velocity: "★/天", created: "创建",
+         first: "首次出现", last: "最近出现", sources: "来源", lead: "线索",
+         leadTitle: "已在雷达线索中", youngTitle: "在新仓库窗口内创建",
+         denied: "访问密码不对。", missing: "还没有数据:下一次 daily 运行后生成。", failed: "加载失败。",
+         errors: "本次失败的来源:"},
+  };
+  const SOURCES = {breakout: "Breakout", trending_daily: "Trending · day", trending_weekly: "Trending · week",
+                   trending_monthly: "Trending · month", hellogithub: "HelloGitHub"};
+  const COLUMNS = ["repo", "description", "stars", "velocity", "created", "first", "last", "sources", "lead"];
+  const NUMERIC = new Set(["stars", "velocity", "lead"]);
+  let data = null, text = TEXT.en, sortKey = "velocity", sortDir = -1;
+
+  function el(tag, attrs = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) node.setAttribute(k, v);
+    node.append(...kids.filter((k) => k !== null && k !== undefined));
+    return node;
+  }
+  // Every URL comes from a source the radar read: only https links reach the page.
+  const link = (url, label, cls) => (/^https:\/\/[^\s"<>]+$/.test(url || "") ? el("a", {href: url, class: cls, rel: "noopener noreferrer", target: "_blank"}, label) : label);
+  const days = (r) => (r.created ? Math.max((Date.parse(data.updated) - Date.parse(r.created)) / 864e5, 1) : null);
+  const velocity = (r) => (days(r) && r.stars != null ? Math.round(r.stars / days(r)) : null);
+  const VALUE = {
+    repo: (r) => r.repo.toLowerCase(), description: (r) => (r.description || "").toLowerCase(),
+    stars: (r) => r.stars ?? -1, velocity: (r) => velocity(r) ?? -1, created: (r) => r.created || "",
+    first: (r) => r.first, last: (r) => r.last, sources: (r) => Object.keys(r.sources).length, lead: (r) => (r.lead ? 1 : 0),
+  };
+
+  function head() {
+    $("head").replaceChildren(...COLUMNS.map((key) => {
+      const th = el("th", {scope: "col", "aria-sort": key === sortKey ? (sortDir < 0 ? "descending" : "ascending") : null},
+                    el("button", {type: "button"}, text[key]));
+      th.firstChild.onclick = () => {
+        sortDir = key === sortKey ? -sortDir : (NUMERIC.has(key) || ["created", "first", "last", "sources"].includes(key) ? -1 : 1);
+        sortKey = key;
+        head();
+        render();
+      };
+      return th;
+    }));
+  }
+
+  function row(r) {
+    const v = velocity(r);
+    return el("tr", {},
+      el("td", {class: "repo"}, link(`https://github.com/${r.repo}`, r.repo)),
+      el("td", {class: "desc"}, r.description || ""),
+      el("td", {class: "num"}, r.stars != null ? r.stars.toLocaleString() : "—"),
+      el("td", {class: "num"}, v != null ? v.toLocaleString() : "—"),
+      el("td", {class: "date"}, r.created || "—", r.young ? el("span", {class: "young", title: text.youngTitle}, " ●") : null),
+      el("td", {class: "date"}, r.first),
+      el("td", {class: "date"}, r.last),
+      el("td", {}, ...Object.entries(r.sources).map(([key, url]) => link(url, SOURCES[key] || key, "badge"))),
+      el("td", {class: "num"}, r.lead ? el("span", {class: "lead", title: text.leadTitle}, "●") : ""));
+  }
+
+  function render() {
+    const words = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const source = $("source").value, young = $("young").checked;
+    const rows = data.rows.filter((r) => (!source || r.sources[source]) && (!young || r.young) &&
+      words.every((w) => `${r.repo} ${r.description || ""}`.toLowerCase().includes(w)));
+    const value = VALUE[sortKey];
+    rows.sort((a, b) => (value(a) < value(b) ? -sortDir : value(a) > value(b) ? sortDir : 0));
+    $("rows").replaceChildren(...(rows.length ? rows.map(row) : [el("tr", {}, el("td", {colspan: COLUMNS.length}, text.empty))]));
+    $("count").textContent = text.count(rows.length, data.rows.length);
+  }
+
+  function start(loaded) {
+    data = loaded;
+    text = TEXT[data.lang] || TEXT.en;
+    document.documentElement.lang = data.lang === "zh" ? "zh-CN" : "en";
+    $("updated").textContent = text.updated(data.updated);
+    $("search").placeholder = text.search;
+    $("young-label").textContent = text.young(data.young_days);
+    const used = new Set(data.rows.flatMap((r) => Object.keys(r.sources)));
+    $("source").replaceChildren(el("option", {value: ""}, text.all),
+      ...Object.keys(SOURCES).filter((k) => used.has(k)).map((k) => el("option", {value: k}, SOURCES[k])));
+    if (data.errors && data.errors.length) {
+      $("errors").textContent = text.errors + data.errors.join("; ");
+      $("errors").hidden = false;
+    }
+    for (const id of ["search", "source", "young"]) $(id).addEventListener("input", render);
+    $("login").hidden = true;
+    $("workspace").hidden = false;
+    head();
+    render();
+  }
+
+  const embedded = $("hub-data");
+  if (embedded) return start(JSON.parse(embedded.textContent));
+  $("login").hidden = false;
+  $("access-token").focus();
+  $("login-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const token = $("access-token").value.trim();
+    $("login-button").disabled = true;
+    $("login-error").textContent = "";
+    try {
+      const response = await fetch("/api/repos", {headers: {Authorization: "Bearer " + token}, cache: "no-store"});
+      if (response.ok) return start(await response.json());
+      $("login-error").textContent = response.status === 401 ? TEXT.en.denied : response.status === 404 ? TEXT.en.missing : TEXT.en.failed;
+    } catch {
+      $("login-error").textContent = TEXT.en.failed;
+    } finally {
+      $("login-button").disabled = false;
+      $("access-token").value = "";
+    }
+  };
+})();

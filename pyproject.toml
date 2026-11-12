@@ -43,4 +43,4 @@ new_term_radar = "radar"
 
 # The example config, so `uvx new-term-radar` runs without a clone (radar/config.py EXAMPLE).
 [tool.setuptools.package-data]
-new_term_radar = ["config.example.json"]
+new_term_radar = ["config.example.json", "hub.html", "hub.css", "hub-client.txt"]

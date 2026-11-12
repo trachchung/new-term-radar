@@ -7,6 +7,9 @@ import { sourceConfig, trackingApi } from "./tracking.js";
 import styles from "./reader.css";
 import client from "./reader-client.txt";
 import trackingClient from "./tracking-client.txt";
+import hubPage from "../../radar/hub.html";
+import hubStyles from "../../radar/hub.css";
+import hubClient from "../../radar/hub-client.txt";
 
 // Secrets come from `wrangler secret put` (or the dashboard); they are passed to the
 // container as environment variables so the radar reads them the same way it does in CI.
@@ -33,6 +36,7 @@ export class RadarContainer extends Container {
 
 const STATE_KEY = "state.tgz";
 const REPORT_KEY = "report.md";
+const REPOS_KEY = "repos.json";
 const ARCHIVE_PREFIX = "reports/";
 
 function shanghaiDate(time = Date.now()) {
@@ -159,6 +163,7 @@ async function runRadar(cmd, env) {
     await archiveReport(env.STATE, shanghaiDate(), cmd, result.report);
     await env.STATE.put(REPORT_KEY, result.report);
   }
+  if (result.repos) await env.STATE.put(REPOS_KEY, result.repos);
   const summary = { command: cmd, exit: result.exit, state_saved: true, report_saved: Boolean(result.report) };
   console.log(JSON.stringify(summary));
   return summary;
@@ -182,6 +187,16 @@ export default {
       return trackingApi(request, env, baseConfig);
     }
     if (url.pathname === "/api/upload") return uploadReport(request, env, url);
+    if (url.pathname === "/repos") return new Response(hubPage, { headers: readingHeaders("text/html; charset=utf-8") });
+    if (url.pathname === "/hub.css") return new Response(hubStyles, { headers: readingHeaders("text/css; charset=utf-8") });
+    if (url.pathname === "/hub.js") return new Response(hubClient, { headers: readingHeaders("application/javascript; charset=utf-8") });
+    // The Repo Hub's data (radar/hub.py), written by the last daily run; behind the token like the reports.
+    if (url.pathname === "/api/repos") {
+      if (!authorized(request, env)) return new Response("unauthorized", { status: 401 });
+      const obj = await env.STATE.get(REPOS_KEY);
+      if (!obj) return new Response("no hub yet", { status: 404 });
+      return new Response(obj.body, { headers: readingHeaders("application/json; charset=utf-8") });
+    }
 
     if (url.pathname === "/api/reports") {
       if (!authorized(request, env)) return new Response("unauthorized", { status: 401 });

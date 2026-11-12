@@ -85,6 +85,8 @@ jobs:
           path: |
             report.md
             report.json
+            repos.html
+            repos.json
             state/radar.db
           if-no-files-found: ignore
           retention-days: 30

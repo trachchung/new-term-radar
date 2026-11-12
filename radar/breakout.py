@@ -73,7 +73,7 @@ def score(repos: list[dict], before: dict[str, int] | None, now: datetime,
             continue
         owner, name = r["full_name"].split("/", 1)
         out.append({"repo": r["full_name"], "owner": owner, "name": name, "stars": stars,
-                    "velocity": round(velocity), "delta": delta, "age_days": round(age, 1),
+                    "velocity": round(velocity), "delta": delta, "age_days": round(age, 1), "created": r["created_at"][:10],
                     "description": (r.get("description") or "")[:120]})
     out.sort(key=lambda x: -max(x["velocity"], x["delta"] or 0))
     return out
@@ -126,5 +126,5 @@ def breakouts(cfg: dict, state: Path) -> dict:
         terms.append({"term": row["variants"][0], "recent": 1, "variants": row["variants"], "repo": row["repo"],
                       "note": t("note_breakout", repo=row["repo"], stars=row["stars"], velocity=row["velocity"], gain=gain),
                       "examples": [f"{row['repo']}: {row['description']}"]})
-    return {"searched": len(repos), "first_run": before is None, "repos": rows[:TOP], "terms": terms,
+    return {"searched": len(repos), "first_run": before is None, "repos": rows[:TOP], "breakouts": rows, "terms": terms,
             "window_days": c["window_days"]}

@@ -49,11 +49,11 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import asks, breakout, config, feeds, gsc, journeys, keyword_ideas, money, new_sites, notify, opportunities, pains, report, research, review, \
+from . import asks, breakout, config, feeds, gsc, hub, journeys, keyword_ideas, money, new_sites, notify, opportunities, pains, report, research, review, \
     revenue, seller_history, sellers, seo_verify, sidelights, sitemaps, sources, store, usecases
 from .i18n import t
 
-SKIPPABLE = {"x", "hf", "breakout", "sitemaps", "newsites", "revenue", "asks", "sellers", "gsc", "review", "judge", "usecases", "tutorials",
+SKIPPABLE = {"x", "hf", "breakout", "hub", "sitemaps", "newsites", "revenue", "asks", "sellers", "gsc", "review", "judge", "usecases", "tutorials",
              "feeds", "builders", "money", "sidelights"}
 
 
@@ -115,6 +115,10 @@ def cmd_daily(args, cfg: dict, state: Path) -> int:
     lead, judged = report.leads(cfg, blocks)
     conn = store.connect(state)
     extra = {"judge": judged, "record": run(lambda: {"recorded": store.record(conn, report.to_record(cfg, lead))})}
+    # The Repo Hub: every trending repo read today, old ones too, with its sources; after the record, to mark leads.
+    repos = run(lambda: hub.hub(cfg, state, blocks["breakout"], conn), "hub" in args.skip)
+    if args.out and "rows" in repos:
+        hub.write(repos, Path(args.out))
     # What the viewers of a widely shared walkthrough ask for: the one-click tool behind a ⚡ lead.
     extra["tutorials"] = run(lambda: pains.tutorial_asks(cfg, report.named(cfg, lead)),
                              "tutorials" in args.skip or not cfg["tutorials"]["max_leads"])

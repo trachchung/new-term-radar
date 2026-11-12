@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Repo Hub · New-term radar</title>
+  <link rel="stylesheet" href="/hub.css">
+  <script src="/hub.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">◎</span>New-term radar</a>
+    <span class="page-name">Repo Hub</span>
+    <span id="updated" class="updated"></span>
+  </header>
+  <main id="login" class="login" hidden>
+    <h1>Repo Hub</h1>
+    <form id="login-form">
+      <label for="access-token">VIEW_TOKEN</label>
+      <div class="password-row"><input id="access-token" type="password" autocomplete="off" required><button id="login-button" type="submit">Open</button></div>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </main>
+  <main id="workspace" class="workspace" hidden>
+    <div class="controls">
+      <input id="search" type="search" aria-label="Search">
+      <select id="source" aria-label="Source"></select>
+      <label class="check"><input id="young" type="checkbox"> <span id="young-label"></span></label>
+      <span id="count" class="count" aria-live="polite"></span>
+    </div>
+    <p id="errors" class="error" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>
