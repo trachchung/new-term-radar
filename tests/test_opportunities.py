@@ -58,3 +58,17 @@ def test_cli_writes_report_without_main_config(tmp_path):
 def test_bad_payload_rejected():
     with pytest.raises(ValueError):
         opportunities.build({"personas": {}})
+
+def test_radar_source_links_are_kept_but_not_counted_as_evidence():
+    radar = {"leads": [{"term": "print my profile pic", "kinds": ["breakout"], "signals": ["GitHub breakout ★962"],
+                        "repo": "aschmelyun/print-my-profile-pic"},
+                       {"term": "overtone", "kinds": ["feed"], "about": ["https://github.com/lonthq/overtone-captions", "Show HN"]},
+                       {"term": "hub", "kinds": ["sitemap"], "links": ["https://example.com/hub-a", "javascript:alert(1)"]},
+                       {"term": "acme", "kinds": ["revenue"], "about": ["TrustMRR", "no site"]}]}
+    rows = {r["keyword"]: r for r in opportunities.build({"personas": [], "reviews": []}, radar)["opportunities"]}
+    assert rows["print my profile pic"]["source_links"] == ["https://github.com/aschmelyun/print-my-profile-pic"]
+    assert "GitHub breakout ★962" in rows["print my profile pic"]["signals"]
+    assert rows["overtone"]["source_links"] == ["https://github.com/lonthq/overtone-captions"]
+    assert rows["hub"]["source_links"] == ["https://example.com/hub-a"]
+    assert rows["acme"]["source_links"] == []
+    assert all(r["stage"] == "hypothesis" and not r["evidence"] for r in rows.values())

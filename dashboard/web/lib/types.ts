@@ -40,6 +40,8 @@ export interface Opportunity {
   actions?: string[];
   pains?: string[];
   constraints?: string[];
+  signals?: string[];
+  source_links?: string[];
   evidence?: Evidence[];
   independent_evidence_sites?: string[];
   monthly_searches?: number | null;

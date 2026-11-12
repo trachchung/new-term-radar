@@ -20,9 +20,9 @@ def items(value):
 
 def base(keyword, kind="generic"):
     return {"keyword": clean(keyword), "kind": kind, "origins": [], "personas": [],
-            "scenes": [], "actions": [], "constraints": [], "pains": [], "signals": [], "evidence_links": []}
+            "scenes": [], "actions": [], "constraints": [], "pains": [], "signals": [], "evidence_links": [], "source_links": []}
 
-FIELDS = ("origins", "personas", "scenes", "actions", "constraints", "pains", "signals", "evidence_links")
+FIELDS = ("origins", "personas", "scenes", "actions", "constraints", "pains", "signals", "evidence_links", "source_links")
 
 def merge(queue, row):
     k = key(row.get("keyword"))
@@ -60,12 +60,31 @@ def persona_rows(data):
                                    evidence_links=items(action.get("evidence_links")))
                         yield row
 
+def web_url(value):
+    """An http(s) URL, or a bare domain made into one; None for anything else ("TrustMRR", "javascript:")."""
+    value = clean(value)
+    if "://" not in value and "." in value and " " not in value:
+        value = "https://" + value
+    parsed = urlsplit(value)
+    return value if parsed.scheme in ("http", "https") and parsed.hostname else None
+
+def lead_links(item):
+    """Where the lead was seen: its repo, its own page, the sitemap pages and posts it surged in.
+    The thing itself, not proof anyone searches for it, so never counted as evidence."""
+    about = item.get("about")
+    found = [f"https://github.com/{item['repo']}" if clean(item.get("repo")) else None,
+             web_url(about[0]) if isinstance(about, (list, tuple)) and about else None,
+             *map(web_url, items(item.get("links"))),
+             *(web_url(p.get("url")) for p in items(item.get("posts")) if isinstance(p, dict))]
+    return list(dict.fromkeys(u for u in found if u))[:8]
+
 def radar_rows(data):
     for item in items(data.get("leads")):
         if not isinstance(item, dict) or not clean(item.get("term")):
             continue
         row = base(item["term"], "brand")
-        row.update(origins=["new-term-radar"], signals=items(item.get("kinds")))
+        row.update(origins=["new-term-radar"], signals=items(item.get("kinds")) + items(item.get("signals")),
+                   source_links=lead_links(item))
         yield row
     keywords = data.get("keywords") or {}
     for item in items(keywords.get("rows")):

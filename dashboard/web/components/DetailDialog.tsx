@@ -87,6 +87,15 @@ export default function DetailDialog({ item: r, request, notify, onClose, onSave
           ) : null}
         </Section>
 
+        <Section title="Where it was spotted (the thing itself, not demand)">
+          {r.signals?.length ? <Muted>{r.signals.join("; ")}</Muted> : null}
+          {r.source_links?.length ? (
+            <ul className="space-y-1.5">
+              {r.source_links.map(url => <li key={url}><ExternalLink href={url} /></li>)}
+            </ul>
+          ) : <Muted>No source link recorded.</Muted>}
+        </Section>
+
         <Section title="Real discussion evidence (not search demand)">
           {r.evidence?.length ? r.evidence.slice(0, 12).map((source, i) => (
             <blockquote key={i} className="space-y-1.5 rounded-md border-l-2 border-blue-500/50 bg-slate-950/60 p-3">

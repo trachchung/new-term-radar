@@ -153,6 +153,8 @@ def test_sitemap_diff_reports_a_word_new_urls_share(cfg, tmp_path, monkeypatch):
     assert first["sites"]["site"]["first_run"] and first["terms"] == []
     second = sitemaps.diff(cfg, tmp_path)
     assert second["sites"]["site"]["new"] == 3 and second["terms"][0]["term"] == "hyperframes"
+    assert second["terms"][0]["links"] == ["https://example.com/tools/hyperframes-captions", "https://example.com/tools/hyperframes-starter",
+                                           "https://example.com/tools/hyperframes-studio"]
 
 
 def test_a_site_that_fails_keeps_its_snapshot(cfg, tmp_path, monkeypatch):

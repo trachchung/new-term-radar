@@ -19,7 +19,7 @@ def leads(cfg: dict, blocks: dict[str, dict]) -> tuple[list[dict], dict]:
     out: dict[str, dict] = {}
     for kind, block in blocks.items():
         for r in block.get("terms", []):
-            row = out.setdefault(r["term"], {"term": r["term"], "kinds": [], "signals": [], "examples": [], "variants": [], "posts": []})
+            row = out.setdefault(r["term"], {"term": r["term"], "kinds": [], "signals": [], "examples": [], "variants": [], "posts": [], "links": []})
             row["kinds"].append(kind)
             row["signals"].append(r.get("note") or t("note_surge", label=t(f"kind_{kind}"), n=r["recent"], lift=r["lift"]))
             row["examples"] += r.get("examples", [])
@@ -29,6 +29,7 @@ def leads(cfg: dict, blocks: dict[str, dict]) -> tuple[list[dict], dict]:
                 row["repo"] = r["repo"]
             if r.get("about"):
                 row["about"] = r["about"]
+            row["links"] += [u for u in r.get("links", []) if u not in row["links"]]
     rows = list(out.values())
     for r in rows:
         r["known"] = config.known(cfg, r["term"])

@@ -121,4 +121,8 @@ def diff(cfg: dict, state: Path) -> dict:
         baseline += [(u, slug_text(u)) for u in (old or set())]
         snap.save(path, sorted(now))
     ratio = len(recent) / max(len(baseline), 1)
-    return {"sites": report, "terms": surges(by_source(recent), by_source(baseline), ratio, MIN_URLS, TOP)}
+    found = by_source(recent)
+    terms = surges(found, by_source(baseline), ratio, MIN_URLS, TOP)
+    for r in terms:
+        r["links"] = sorted(found[r["term"]])[:3]     # the new pages the word surged in, to open by hand
+    return {"sites": report, "terms": terms}
