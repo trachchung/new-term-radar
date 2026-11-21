@@ -42,7 +42,7 @@ def listed(cfg: dict, bo: dict, today: date) -> tuple[dict[str, dict], list[str]
     since = today - timedelta(days=c["window_days"])
     search = f"https://github.com/search?q=created%3A%3E%3D{since}+stars%3A%3E%3D{c['min_stars']}&type=repositories&s=stars"
     for r in bo.get("breakouts") or []:
-        add(r["repo"], "breakout", search, r["description"], stars=r["stars"], created=r["created"])
+        add(r["repo"], "breakout", search, r["description"], stars=r["stars"], created=r["born"])
     for source, span in TRENDING.items():
         try:
             for full, about in feeds.trending_rss(span):
