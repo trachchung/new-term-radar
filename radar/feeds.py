@@ -22,7 +22,7 @@ Paid, small:
   Chrome Web Store items. The sites themselves are not touched: Figma answers bots with 403 and
   There's An AI For That with a Cloudflare challenge.
 - `trending`: trending searches on Douyin and TikTok, trending TikTok hashtags and Reddit's
-  trending searches (TikHub through AIsa, $0.001 each), kept only when they name a tool, an
+  trending searches (TikHub through Glasser or AIsa, $0.001 each), kept only when they name a tool, an
   effect, a template or AI.
 - `rising`: the root-word method. For each seed ("ai generator", "ai detector", "ai converter" ...)
   the searches Google Trends calls rising next to it this month (GoAnyAPI, 6 credits a seed).
@@ -38,7 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import UA, aisa, breakout, goanyapi, snap
+from . import UA, aisa, backend, breakout, goanyapi, snap
 from .i18n import t
 
 TIMEOUT = 20
@@ -211,7 +211,7 @@ def google_new(c: dict) -> tuple[list[dict], int]:
     """Pages Google indexed in the last seven days under each path."""
     out, cost = [], 0
     for path in c["google_new"]:
-        data, spent = aisa.call([{"call_id": "g", "tool": SERP, "arguments": {"body": [{
+        data, spent = backend.call([{"call_id": "g", "tool": SERP, "arguments": {"body": [{
             "keyword": f"site:{path}", "location_code": 2840, "language_code": "en", "depth": 100, "search_param": "tbs=qdr:w"}]}}])
         cost += spent
         res = ((((data.get("g") or {}).get("tasks") or [{}])[0].get("result") or [{}])[0]) or {}
@@ -236,7 +236,7 @@ TRENDING = {
 
 def trending(c: dict) -> tuple[list[dict], int]:
     calls = [{"call_id": k, "tool": TRENDING[k][0], "arguments": TRENDING[k][1]} for k in c["trending"]]
-    data, cost = aisa.call(calls)
+    data, cost = backend.call(calls)
     out = []
     for k in c["trending"]:
         words = TRENDING[k][2](((data.get(k) or {}).get("data")) or {})

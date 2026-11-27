@@ -14,7 +14,11 @@ import hubClient from "../../radar/hub-client.txt";
 // Secrets come from `wrangler secret put` (or the dashboard); they are passed to the
 // container as environment variables so the radar reads them the same way it does in CI.
 const SECRET_NAMES = [
+  "GLASSER_API_KEY",
   "AISA_API_KEY",
+  "RADAR_LLM_BASE_URL",
+  "RADAR_LLM_API_KEY",
+  "RADAR_LLM_MODEL",
   "GOANYAPI_API_KEY",
   "GITHUB_TOKEN",
   "GSC_TOKEN_JSON",

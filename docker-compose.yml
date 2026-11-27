@@ -27,7 +27,11 @@ services:
       HOME: /tmp
       TZ: ${TZ:-UTC}
       RADAR_PAID: ${RADAR_PAID:-0}
+      GLASSER_API_KEY: ${GLASSER_API_KEY:-}
       AISA_API_KEY: ${AISA_API_KEY:-}
+      RADAR_LLM_BASE_URL: ${RADAR_LLM_BASE_URL:-}
+      RADAR_LLM_API_KEY: ${RADAR_LLM_API_KEY:-}
+      RADAR_LLM_MODEL: ${RADAR_LLM_MODEL:-}
       GOANYAPI_API_KEY: ${GOANYAPI_API_KEY:-}
       TRUSTMRR_API_KEY: ${TRUSTMRR_API_KEY:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
@@ -40,12 +44,12 @@ services:
       - -c
       - |
         if [ "$$RADAR_PAID" = 1 ]; then
-          [ -n "$$AISA_API_KEY" ] || { echo "RADAR_PAID=1 needs AISA_API_KEY in .env"; exit 1; }
+          [ -n "$$GLASSER_API_KEY$$AISA_API_KEY" ] || { echo "RADAR_PAID=1 needs GLASSER_API_KEY or AISA_API_KEY in .env"; exit 1; }
           pip install -q --user -r requirements.txt
           src=""
           day=x,hf
         else
-          unset AISA_API_KEY GOANYAPI_API_KEY TRUSTMRR_API_KEY GSC_TOKEN_JSON RESEND_API_KEY RADAR_EMAIL_TO
+          unset GLASSER_API_KEY AISA_API_KEY RADAR_LLM_API_KEY GOANYAPI_API_KEY TRUSTMRR_API_KEY GSC_TOKEN_JSON RESEND_API_KEY RADAR_EMAIL_TO
           src=x
           day=x,hf,newsites,revenue,asks,sellers,builders,money,gsc,review,judge,usecases,tutorials,sidelights
         fi

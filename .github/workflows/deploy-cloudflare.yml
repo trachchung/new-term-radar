@@ -6,7 +6,9 @@ name: Deploy to Cloudflare
 # Needed repository secrets (Settings > Secrets and variables > Actions):
 #   CLOUDFLARE_API_TOKEN   token with Workers, R2 and DNS edit rights on the account
 #   CLOUDFLARE_ACCOUNT_ID  the account id shown in the Cloudflare dashboard
-#   AISA_API_KEY           required by the radar
+#   GLASSER_API_KEY        paid data (Glasser first; AISA_API_KEY alone also works)
+#   AISA_API_KEY           X posts and the model
+#   RADAR_LLM_*            optional OpenAI-compatible model instead of AIsa
 #   VIEW_TOKEN             bearer token that protects /report
 # Optional: GOANYAPI_API_KEY, RESEND_API_KEY, EMAIL_FROM, RADAR_EMAIL_TO, GSC_TOKEN_JSON,
 #   RADAR_GITHUB_TOKEN (a read-only token, set as GITHUB_TOKEN; secret names cannot start with GITHUB_)
@@ -73,7 +75,11 @@ jobs:
       - name: Set the secrets that are provided
         working-directory: cloudflare
         env:
+          GLASSER_API_KEY: ${{ secrets.GLASSER_API_KEY }}
           AISA_API_KEY: ${{ secrets.AISA_API_KEY }}
+          RADAR_LLM_BASE_URL: ${{ secrets.RADAR_LLM_BASE_URL }}
+          RADAR_LLM_API_KEY: ${{ secrets.RADAR_LLM_API_KEY }}
+          RADAR_LLM_MODEL: ${{ secrets.RADAR_LLM_MODEL }}
           VIEW_TOKEN: ${{ secrets.VIEW_TOKEN }}
           UPLOAD_TOKEN: ${{ secrets.UPLOAD_TOKEN }}
           GOANYAPI_API_KEY: ${{ secrets.GOANYAPI_API_KEY }}
@@ -84,7 +90,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.RADAR_GITHUB_TOKEN }}
         run: |
           set -e
-          for name in AISA_API_KEY VIEW_TOKEN UPLOAD_TOKEN GOANYAPI_API_KEY RESEND_API_KEY EMAIL_FROM RADAR_EMAIL_TO GSC_TOKEN_JSON GITHUB_TOKEN; do
+          for name in GLASSER_API_KEY AISA_API_KEY RADAR_LLM_BASE_URL RADAR_LLM_API_KEY RADAR_LLM_MODEL VIEW_TOKEN UPLOAD_TOKEN GOANYAPI_API_KEY RESEND_API_KEY EMAIL_FROM RADAR_EMAIL_TO GSC_TOKEN_JSON GITHUB_TOKEN; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf '%s' "$value" | npx wrangler secret put "$name"
